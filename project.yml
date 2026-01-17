@@ -1,0 +1,62 @@
+name: VoiceKeyboard
+options:
+  bundleIdPrefix: com.voicekeyboard
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "15.0"
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+packages:
+  WhisperKit:
+    url: https://github.com/argmaxinc/WhisperKit
+    from: "0.9.0"
+
+targets:
+  VoiceKeyboard:
+    type: application
+    platform: iOS
+    sources:
+      - path: VoiceKeyboard
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voicekeyboard.app
+        INFOPLIST_FILE: VoiceKeyboard/Info.plist
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: YES
+    dependencies:
+      - package: WhisperKit
+    entitlements:
+      path: VoiceKeyboard/VoiceKeyboard.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.voicekeyboard.shared
+
+  VoiceKeyboardExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: VoiceKeyboardExtension
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.voicekeyboard.app.keyboard
+        INFOPLIST_FILE: VoiceKeyboardExtension/Info.plist
+        SKIP_INSTALL: YES
+    dependencies:
+      - target: VoiceKeyboard
+        embed: false
+      - package: WhisperKit
+    entitlements:
+      path: VoiceKeyboardExtension/VoiceKeyboardExtension.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.voicekeyboard.shared
+        RequestsOpenAccess:
+          - true
