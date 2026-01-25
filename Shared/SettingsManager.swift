@@ -6,9 +6,9 @@ import Security
 final class SettingsManager: ObservableObject {
     static let shared = SettingsManager()
 
-    private let suiteName = "group.com.voicekeyboard.shared"
+    private let suiteName = "group.com.codybontecou.voicekeyboard.shared"
     private let settingsKey = "voiceKeyboardSettings"
-    private let apiKeyService = "com.voicekeyboard.openai-api-key"
+    private let apiKeyService = "com.codybontecou.voicekeyboard.openai-api-key"
 
     private var userDefaults: UserDefaults?
 

@@ -11,7 +11,7 @@ actor WhisperLocalService: TranscriptionService {
     /// Shared container for model storage
     private let modelDirectory: URL? = {
         FileManager.default.containerURL(
-            forSecurityApplicationGroupIdentifier: "group.com.voicekeyboard.shared"
+            forSecurityApplicationGroupIdentifier: "group.com.codybontecou.voicekeyboard.shared"
         )?.appendingPathComponent("WhisperModels")
     }()
 
@@ -97,39 +97,40 @@ actor WhisperLocalService: TranscriptionService {
         }
 
         // Transcribe
-        let results: [TranscriptionResult_WhisperKit]
         do {
-            results = try await whisper.transcribe(audioPath: audioURL.path, decodeOptions: options)
+            let whisperResults = try await whisper.transcribe(audioPath: audioURL.path, decodeOptions: options)
+
+            guard let whisperResult = whisperResults.first else {
+                throw TranscriptionError.transcriptionFailed("No transcription result")
+            }
+
+            // Extract text from segments
+            let text = whisperResult.text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+
+            return TranscriptionResult(
+                text: text,
+                language: whisperResult.language,
+                duration: nil,
+                confidence: nil,
+                source: .local
+            )
+        } catch let error as TranscriptionError {
+            throw error
         } catch {
             throw TranscriptionError.transcriptionFailed(error.localizedDescription)
         }
-
-        guard let result = results.first else {
-            throw TranscriptionError.transcriptionFailed("No transcription result")
-        }
-
-        // Extract text from segments
-        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        return TranscriptionResult(
-            text: text,
-            language: result.language,
-            duration: nil,
-            confidence: nil,
-            source: .local
-        )
     }
 
     /// Check if the model is downloaded
-    func isModelDownloaded() -> Bool {
+    func isModelDownloaded() async -> Bool {
         guard let modelDir = modelDirectory else { return false }
 
-        let modelSize = Task { @MainActor in
+        let modelSize = await MainActor.run {
             settingsManager.settings.localModelSize
         }
 
         // Check if model files exist
-        let modelPath = modelDir.appendingPathComponent(modelSize.description)
+        let modelPath = modelDir.appendingPathComponent(modelSize.rawValue)
         return FileManager.default.fileExists(atPath: modelPath.path)
     }
 
@@ -140,6 +141,3 @@ actor WhisperLocalService: TranscriptionService {
         return nil
     }
 }
-
-// Type alias to avoid conflict with our TranscriptionResult
-typealias TranscriptionResult_WhisperKit = WhisperKit.TranscriptionResult

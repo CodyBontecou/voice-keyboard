@@ -28,7 +28,7 @@ final class AudioRecorder: NSObject, ObservableObject {
 
     /// Check and request microphone permission
     func requestPermission() async -> Bool {
-        let status = AVAudioApplication.shared.recordPermission
+        let status = AVAudioSession.sharedInstance().recordPermission
 
         switch status {
         case .granted:
@@ -37,7 +37,7 @@ final class AudioRecorder: NSObject, ObservableObject {
             return false
         case .undetermined:
             return await withCheckedContinuation { continuation in
-                AVAudioApplication.requestRecordPermission { granted in
+                AVAudioSession.sharedInstance().requestRecordPermission { granted in
                     continuation.resume(returning: granted)
                 }
             }
@@ -48,12 +48,12 @@ final class AudioRecorder: NSObject, ObservableObject {
 
     /// Check if microphone permission is granted
     var hasPermission: Bool {
-        AVAudioApplication.shared.recordPermission == .granted
+        AVAudioSession.sharedInstance().recordPermission == .granted
     }
 
     /// Start recording audio
     func startRecording() async throws -> URL {
-        guard hasPermission else {
+        if !hasPermission {
             let granted = await requestPermission()
             guard granted else {
                 state = .error("Microphone access denied")

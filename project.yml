@@ -1,6 +1,6 @@
 name: VoiceKeyboard
 options:
-  bundleIdPrefix: com.voicekeyboard
+  bundleIdPrefix: com.codybontecou.voicekeyboard
   deploymentTarget:
     iOS: "16.0"
   xcodeVersion: "15.0"
@@ -10,7 +10,7 @@ settings:
   base:
     SWIFT_VERSION: "5.9"
     TARGETED_DEVICE_FAMILY: "1,2"
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "67KC823C9A"
     CODE_SIGN_STYLE: Automatic
 
 packages:
@@ -27,16 +27,18 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.voicekeyboard.app
+        PRODUCT_BUNDLE_IDENTIFIER: com.codybontecou.voicekeyboard.app
         INFOPLIST_FILE: VoiceKeyboard/Info.plist
         ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: YES
     dependencies:
       - package: WhisperKit
+      - target: VoiceKeyboardExtension
+        embed: true
     entitlements:
       path: VoiceKeyboard/VoiceKeyboard.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.voicekeyboard.shared
+          - group.com.codybontecou.voicekeyboard.shared
 
   VoiceKeyboardExtension:
     type: app-extension
@@ -46,17 +48,13 @@ targets:
       - path: Shared
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.voicekeyboard.app.keyboard
+        PRODUCT_BUNDLE_IDENTIFIER: com.codybontecou.voicekeyboard.app.keyboard
         INFOPLIST_FILE: VoiceKeyboardExtension/Info.plist
-        SKIP_INSTALL: YES
+        SKIP_INSTALL: NO
     dependencies:
-      - target: VoiceKeyboard
-        embed: false
       - package: WhisperKit
     entitlements:
       path: VoiceKeyboardExtension/VoiceKeyboardExtension.entitlements
       properties:
         com.apple.security.application-groups:
-          - group.com.voicekeyboard.shared
-        RequestsOpenAccess:
-          - true
+          - group.com.codybontecou.voicekeyboard.shared

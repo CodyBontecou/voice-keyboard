@@ -50,7 +50,9 @@ actor AutoTranscriptionService: TranscriptionService {
     var isAvailable: Bool {
         get async {
             // Available if either service is available
-            await cloudService.isAvailable || await localService.isAvailable
+            let cloudAvailable = await cloudService.isAvailable
+            let localAvailable = await localService.isAvailable
+            return cloudAvailable || localAvailable
         }
     }
 

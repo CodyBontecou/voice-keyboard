@@ -147,11 +147,11 @@ struct ContentView: View {
     }
 
     private func checkMicrophonePermission() {
-        microphonePermissionGranted = AVAudioApplication.shared.recordPermission == .granted
+        microphonePermissionGranted = AVAudioSession.sharedInstance().recordPermission == .granted
     }
 
     private func requestMicrophonePermission() {
-        AVAudioApplication.requestRecordPermission { granted in
+        AVAudioSession.sharedInstance().requestRecordPermission { granted in
             DispatchQueue.main.async {
                 microphonePermissionGranted = granted
                 if !granted {
