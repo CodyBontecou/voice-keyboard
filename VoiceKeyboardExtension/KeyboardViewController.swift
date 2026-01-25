@@ -1,214 +1,181 @@
 import UIKit
 import SwiftUI
+import KeyboardKit
 
-/// Main keyboard view controller that hosts the SwiftUI keyboard interface
-class KeyboardViewController: UIInputViewController {
+/// Log messages to App Group shared container for debugging
+func logToAppGroup(_ message: String) {
+    guard let containerURL = FileManager.default.containerURL(
+        forSecurityApplicationGroupIdentifier: "group.com.codybontecou.voicekeyboard.shared"
+    ) else { return }
 
-    private var hostingController: UIHostingController<KeyboardView>?
-    private let keyboardViewModel = KeyboardViewModel()
+    let logFileURL = containerURL.appendingPathComponent("keyboard_debug.log")
+    let timestamp = ISO8601DateFormatter().string(from: Date())
+    let logMessage = "[\(timestamp)] \(message)\n"
 
-    override func viewDidLoad() {
-        super.viewDidLoad()
-
-        // Pass the text document proxy to the view model
-        keyboardViewModel.setTextDocumentProxy(textDocumentProxy)
-
-        // Create and configure the SwiftUI hosting controller
-        let keyboardView = KeyboardView(viewModel: keyboardViewModel)
-        let hostingController = UIHostingController(rootView: keyboardView)
-        self.hostingController = hostingController
-
-        // Add as child view controller
-        addChild(hostingController)
-        view.addSubview(hostingController.view)
-        hostingController.didMove(toParent: self)
-
-        // Configure constraints
-        hostingController.view.translatesAutoresizingMaskIntoConstraints = false
-        NSLayoutConstraint.activate([
-            hostingController.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            hostingController.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            hostingController.view.topAnchor.constraint(equalTo: view.topAnchor),
-            hostingController.view.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-
-        // Set background color
-        hostingController.view.backgroundColor = .clear
-        view.backgroundColor = UIColor.systemBackground
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        keyboardViewModel.setTextDocumentProxy(textDocumentProxy)
-    }
-
-    override func textDidChange(_ textInput: UITextInput?) {
-        super.textDidChange(textInput)
-        keyboardViewModel.setTextDocumentProxy(textDocumentProxy)
-    }
-
-    override func viewWillLayoutSubviews() {
-        super.viewWillLayoutSubviews()
-
-        // Update keyboard height based on content
-        let targetHeight: CGFloat = 280
-        if let constraint = view.constraints.first(where: { $0.firstAttribute == .height }) {
-            constraint.constant = targetHeight
+    if let data = logMessage.data(using: .utf8) {
+        if FileManager.default.fileExists(atPath: logFileURL.path) {
+            if let fileHandle = try? FileHandle(forWritingTo: logFileURL) {
+                fileHandle.seekToEndOfFile()
+                fileHandle.write(data)
+                fileHandle.closeFile()
+            }
         } else {
-            view.heightAnchor.constraint(equalToConstant: targetHeight).isActive = true
+            try? data.write(to: logFileURL)
         }
     }
 }
 
-/// View model that bridges the keyboard controller with SwiftUI views
-@MainActor
-class KeyboardViewModel: ObservableObject {
-    @Published var lastTranscription: String = ""
-    @Published var errorMessage: String?
+/// Keyboard app configuration
+extension KeyboardApp {
+    static var voiceKeyboard: KeyboardApp {
+        .init(
+            name: "Voice Keyboard",
+            appGroupId: "group.com.codybontecou.voicekeyboard.shared",
+            locales: [.english]
+        )
+    }
+}
 
-    private weak var textDocumentProxy: UITextDocumentProxy?
+/// Main keyboard view controller using KeyboardKit
+class KeyboardViewController: KeyboardInputViewController {
+
+    // Voice recording state
+    var isRecording = false
     private let audioRecorder = AudioRecorder()
     private let settingsManager = SettingsManager.shared
     private lazy var serviceFactory = TranscriptionServiceFactory(settingsManager: settingsManager)
 
-    var recorder: AudioRecorder { audioRecorder }
-    var settings: SettingsManager { settingsManager }
+    override func viewDidLoad() {
+        super.viewDidLoad()
 
-    func setTextDocumentProxy(_ proxy: UITextDocumentProxy?) {
-        self.textDocumentProxy = proxy
+        logToAppGroup("KeyboardViewController viewDidLoad started - USING KeyboardKit")
+
+        // Set up KeyboardKit
+        setup(for: .voiceKeyboard) { result in
+            logToAppGroup("KeyboardKit setup completed: \(result)")
+        }
+
+        logToAppGroup("KeyboardViewController viewDidLoad completed - KeyboardKit version")
     }
 
-    /// Start voice recording
-    func startRecording() async {
-        errorMessage = nil
-        do {
-            _ = try await audioRecorder.startRecording()
-        } catch {
-            errorMessage = error.localizedDescription
-            audioRecorder.setError(error.localizedDescription)
+    override func viewWillSetupKeyboardView() {
+        // Don't call super - we're providing a custom view
+        setupKeyboardView { [weak self] controller in
+            VoiceKeyboardView(
+                controller: self,
+                services: controller.services,
+                state: controller.state
+            )
         }
     }
 
-    /// Stop recording and transcribe
-    func stopRecordingAndTranscribe() async {
+    // MARK: - Voice Recording
+
+    @MainActor
+    func toggleRecording() async {
+        if isRecording {
+            await stopRecording()
+        } else {
+            await startRecording()
+        }
+    }
+
+    @MainActor
+    private func startRecording() async {
+        logToAppGroup("Starting recording")
+        isRecording = true
+
+        do {
+            _ = try await audioRecorder.startRecording()
+            logToAppGroup("Audio recording started successfully")
+        } catch {
+            logToAppGroup("ERROR starting recording: \(error.localizedDescription)")
+            isRecording = false
+        }
+    }
+
+    @MainActor
+    private func stopRecording() async {
+        logToAppGroup("Stopping recording")
+        isRecording = false
+
         guard let audioURL = audioRecorder.stopRecording() else {
-            audioRecorder.finishProcessing()
+            logToAppGroup("No audio recorded")
             return
         }
 
         do {
+            logToAppGroup("Starting transcription")
             let service = serviceFactory.getService()
             let language = settingsManager.settings.selectedLanguage.rawValue
             let result = try await service.transcribe(audioURL: audioURL, language: language)
 
-            // Process the transcribed text
-            let processedText = processTranscription(result.text)
+            logToAppGroup("Transcription completed: \(result.text)")
 
-            // Insert text into the current input field
-            insertText(processedText)
+            // Insert transcribed text
+            textDocumentProxy.insertText(result.text)
 
-            lastTranscription = processedText
-
-            // Clean up audio file
+            // Clean up
             try? FileManager.default.removeItem(at: audioURL)
-
         } catch {
-            errorMessage = error.localizedDescription
+            logToAppGroup("ERROR during transcription: \(error.localizedDescription)")
         }
-
-        audioRecorder.finishProcessing()
     }
+}
 
-    /// Cancel the current recording
-    func cancelRecording() {
-        audioRecorder.cancelRecording()
-    }
+// MARK: - Keyboard View
 
-    /// Insert text at the cursor position
-    func insertText(_ text: String) {
-        textDocumentProxy?.insertText(text)
-    }
+struct VoiceKeyboardView: View {
+    weak var controller: KeyboardViewController?
+    let services: Keyboard.Services
+    let state: Keyboard.State
 
-    /// Delete backward
-    func deleteBackward() {
-        textDocumentProxy?.deleteBackward()
-    }
-
-    /// Insert a space
-    func insertSpace() {
-        textDocumentProxy?.insertText(" ")
-    }
-
-    /// Insert a newline
-    func insertNewline() {
-        textDocumentProxy?.insertText("\n")
-    }
-
-    /// Switch to the next keyboard
-    func switchKeyboard() {
-        // This is handled by UIInputViewController
-    }
-
-    /// Process transcription for formatting commands
-    private func processTranscription(_ text: String) -> String {
-        var processed = text
-
-        // Handle voice commands
-        let commands: [(pattern: String, replacement: String)] = [
-            ("new line", "\n"),
-            ("newline", "\n"),
-            ("new paragraph", "\n\n"),
-            ("period", "."),
-            ("comma", ","),
-            ("question mark", "?"),
-            ("exclamation mark", "!"),
-            ("exclamation point", "!"),
-        ]
-
-        for command in commands {
-            processed = processed.replacingOccurrences(
-                of: command.pattern,
-                with: command.replacement,
-                options: .caseInsensitive
+    var body: some View {
+        VStack(spacing: 0) {
+            // Standard KeyboardKit keyboard view
+            KeyboardView(
+                state: state,
+                services: services,
+                buttonContent: { $0.view },
+                buttonView: { $0.view },
+                collapsedView: { _ in EmptyView() },
+                emojiKeyboard: { $0.view },
+                toolbar: { _ in
+                    // Custom toolbar with voice button
+                    VoiceToolbarView(
+                        isRecording: controller?.isRecording ?? false,
+                        onRecordTap: {
+                            Task {
+                                await controller?.toggleRecording()
+                            }
+                        }
+                    )
+                }
             )
         }
-
-        // Smart capitalization after periods
-        if settingsManager.settings.smartCapitalization {
-            processed = smartCapitalize(processed)
-        }
-
-        return processed
     }
+}
 
-    /// Apply smart capitalization after sentence-ending punctuation
-    private func smartCapitalize(_ text: String) -> String {
-        var result = ""
-        var capitalizeNext = false
+// MARK: - Voice UI Components
 
-        // Check if we should capitalize the first letter based on context
-        if let beforeCursor = textDocumentProxy?.documentContextBeforeInput {
-            let trimmed = beforeCursor.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasSuffix(".") || trimmed.hasSuffix("!") || trimmed.hasSuffix("?") || trimmed.hasSuffix("\n") {
-                capitalizeNext = true
+/// Toolbar view with voice recording button
+struct VoiceToolbarView: View {
+    let isRecording: Bool
+    let onRecordTap: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Spacer()
+
+            Button(action: onRecordTap) {
+                Image(systemName: isRecording ? "stop.circle.fill" : "mic.circle.fill")
+                    .font(.system(size: 28))
+                    .foregroundColor(isRecording ? .red : .blue)
             }
-        } else {
-            capitalizeNext = true
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-
-        for char in text {
-            if capitalizeNext && char.isLetter {
-                result.append(char.uppercased())
-                capitalizeNext = false
-            } else {
-                result.append(char)
-            }
-
-            if char == "." || char == "!" || char == "?" || char == "\n" {
-                capitalizeNext = true
-            }
-        }
-
-        return result
+        .frame(height: 50)
+        .background(Color(uiColor: .systemBackground))
     }
 }

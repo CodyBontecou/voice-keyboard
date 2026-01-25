@@ -10,6 +10,9 @@ final class SettingsManager: ObservableObject {
     private let settingsKey = "voiceKeyboardSettings"
     private let apiKeyService = "com.codybontecou.voicekeyboard.openai-api-key"
 
+    // Keychain access group with Team ID prefix
+    private let keychainAccessGroup = "67KC823C9A.com.codybontecou.voicekeyboard.shared"
+
     private var userDefaults: UserDefaults?
 
     @Published private(set) var settings: VoiceKeyboardSettings
@@ -57,7 +60,7 @@ final class SettingsManager: ObservableObject {
         let deleteQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: apiKeyService,
-            kSecAttrAccessGroup as String: suiteName
+            kSecAttrAccessGroup as String: keychainAccessGroup
         ]
         SecItemDelete(deleteQuery as CFDictionary)
 
@@ -65,7 +68,7 @@ final class SettingsManager: ObservableObject {
         let addQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: apiKeyService,
-            kSecAttrAccessGroup as String: suiteName,
+            kSecAttrAccessGroup as String: keychainAccessGroup,
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
         ]
@@ -81,7 +84,7 @@ final class SettingsManager: ObservableObject {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: apiKeyService,
-            kSecAttrAccessGroup as String: suiteName,
+            kSecAttrAccessGroup as String: keychainAccessGroup,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -103,7 +106,7 @@ final class SettingsManager: ObservableObject {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: apiKeyService,
-            kSecAttrAccessGroup as String: suiteName
+            kSecAttrAccessGroup as String: keychainAccessGroup
         ]
         SecItemDelete(query as CFDictionary)
     }

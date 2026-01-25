@@ -19,7 +19,7 @@ struct VoiceKeyboardSettings: Codable {
 
     /// Default settings
     static let `default` = VoiceKeyboardSettings(
-        transcriptionMode: .auto,
+        transcriptionMode: .cloudOnly,
         selectedLanguage: .english,
         autoPunctuation: true,
         smartCapitalization: true,

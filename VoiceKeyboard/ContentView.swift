@@ -12,11 +12,12 @@ struct ContentView: View {
                 // Setup Section
                 Section {
                     keyboardSetupRow
+                    fullAccessRow
                     microphonePermissionRow
                 } header: {
                     Text("Setup")
                 } footer: {
-                    Text("Enable the keyboard in Settings and grant microphone access to use voice input.")
+                    Text("1. Enable the keyboard in Settings > General > Keyboard > Keyboards\n2. Enable 'Allow Full Access' for Voice Keyboard\n3. Grant microphone permission when prompted")
                 }
 
                 // API Configuration
@@ -91,6 +92,15 @@ struct ContentView: View {
                     }
                 }
 
+                // Debug
+                Section("Debug") {
+                    NavigationLink {
+                        DebugLogView()
+                    } label: {
+                        Label("View Debug Logs", systemImage: "doc.text.magnifyingglass")
+                    }
+                }
+
                 // About
                 Section("About") {
                     HStack {
@@ -119,6 +129,22 @@ struct ContentView: View {
                 Spacer()
                 Image(systemName: "chevron.right")
                     .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private var fullAccessRow: some View {
+        Button {
+            openKeyboardSettings()
+        } label: {
+            HStack {
+                Label("Allow Full Access", systemImage: "lock.open")
+                Spacer()
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.orange)
+                Text("Required")
+                    .foregroundColor(.orange)
+                    .font(.caption)
             }
         }
     }
@@ -317,6 +343,109 @@ struct ModelSettingsView: View {
             }
         }
         .navigationTitle("Local Model")
+    }
+}
+
+// MARK: - Debug Log Viewer
+
+struct DebugLogView: View {
+    @State private var logContent: String = "Loading..."
+    @State private var autoRefresh = false
+    @State private var timer: Timer?
+
+    var body: some View {
+        VStack {
+            ScrollView {
+                Text(logContent)
+                    .font(.system(.caption, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+
+            HStack {
+                Toggle("Auto-refresh", isOn: Binding(
+                    get: { autoRefresh },
+                    set: { newValue in
+                        autoRefresh = newValue
+                        if newValue {
+                            startAutoRefresh()
+                        } else {
+                            stopAutoRefresh()
+                        }
+                    }
+                ))
+
+                Spacer()
+
+                Button("Copy") {
+                    UIPasteboard.general.string = logContent
+                }
+                .foregroundColor(.blue)
+
+                Button("Refresh") {
+                    loadLog()
+                }
+
+                Button("Clear") {
+                    clearLog()
+                }
+                .foregroundColor(.red)
+            }
+            .padding()
+        }
+        .navigationTitle("Debug Logs")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            loadLog()
+        }
+        .onDisappear {
+            stopAutoRefresh()
+        }
+    }
+
+    private func loadLog() {
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.codybontecou.voicekeyboard.shared"
+        ) else {
+            logContent = "Error: Could not access App Group container"
+            return
+        }
+
+        let logFileURL = containerURL.appendingPathComponent("keyboard_debug.log")
+
+        if FileManager.default.fileExists(atPath: logFileURL.path) {
+            do {
+                logContent = try String(contentsOf: logFileURL, encoding: .utf8)
+                if logContent.isEmpty {
+                    logContent = "Log file is empty"
+                }
+            } catch {
+                logContent = "Error reading log: \(error.localizedDescription)"
+            }
+        } else {
+            logContent = "No log file found. The keyboard extension hasn't been used yet."
+        }
+    }
+
+    private func clearLog() {
+        guard let containerURL = FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: "group.com.codybontecou.voicekeyboard.shared"
+        ) else { return }
+
+        let logFileURL = containerURL.appendingPathComponent("keyboard_debug.log")
+        try? FileManager.default.removeItem(at: logFileURL)
+        logContent = "Log cleared"
+    }
+
+    private func startAutoRefresh() {
+        timer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
+            loadLog()
+        }
+    }
+
+    private func stopAutoRefresh() {
+        timer?.invalidate()
+        timer = nil
     }
 }
 

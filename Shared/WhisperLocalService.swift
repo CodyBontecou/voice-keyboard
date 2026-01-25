@@ -17,24 +17,16 @@ actor WhisperLocalService: TranscriptionService {
 
     init(settingsManager: SettingsManager) {
         self.settingsManager = settingsManager
+
+        // Note: Model is NOT loaded during initialization to avoid memory issues
+        // in keyboard extensions. Call loadModel() explicitly when needed.
     }
 
     var isAvailable: Bool {
         get async {
-            // Check if model is loaded or can be loaded
-            if whisperKit != nil {
-                return true
-            }
-            // Try to load model if not already loading
-            if !isLoading && loadError == nil {
-                do {
-                    try await loadModel()
-                    return true
-                } catch {
-                    return false
-                }
-            }
-            return false
+            // Only consider available if model is already loaded
+            // Don't attempt to load model here to avoid exceeding keyboard extension memory limits
+            return whisperKit != nil
         }
     }
 
@@ -63,7 +55,7 @@ actor WhisperLocalService: TranscriptionService {
                 model: modelSize.rawValue,
                 downloadBase: modelDirectory,
                 verbose: false,
-                prewarm: true
+                prewarm: false
             )
 
             whisperKit = try await WhisperKit(config)
